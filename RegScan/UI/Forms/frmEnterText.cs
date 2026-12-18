@@ -1,4 +1,6 @@
-﻿using System;
+﻿using Microsoft.VisualBasic.Devices;
+using PdfSharp.Drawing.BarCodes;
+using System;
 using System.Windows.Forms;
 
 namespace RegScan
@@ -18,9 +20,19 @@ namespace RegScan
         public frmEnterText(string labelText)
         {
             InitializeComponent();
-            textLabel.Text = labelText;
+            this.Shown += frmEnterText_Shown;
         }
 
+        /// <summary>
+        /// Make sure the cursor positioned to the first position available as soon as the dialog opens
+        /// </summary>
+        private void frmEnterText_Shown(object sender, EventArgs e)
+        {
+            txtBox.Focus();
+            txtBox.SelectionStart = txtBox.Text.Length;
+            txtBox.SelectionLength = 0;
+        }
+        
         /// <summary>
         /// Reset all form fields
         /// </summary>
@@ -96,10 +108,13 @@ namespace RegScan
         /// <param name="e">User selecting Okay button</param>
         private void btnOk_Click(object sender, EventArgs e)
         {
+            // Remove all spaces from the entered barcode.
+            string barcode = txtBox.Text.Replace(" ", "");
+
             // Check if the entered value is empty or null
-            if (!string.IsNullOrEmpty(txtBox.Text) )
+            if (!string.IsNullOrEmpty(barcode) )
             {
-                _textString = txtBox.Text;
+                _textString = barcode;
             }
             else
             {

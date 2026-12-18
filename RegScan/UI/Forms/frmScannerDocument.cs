@@ -3,6 +3,7 @@ using PdfSharp.Pdf;
 using RegScan.UI;
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Drawing;
 using System.IO;
 using System.Windows.Forms;
@@ -62,6 +63,8 @@ namespace RegScan
         /// </summary>
         private Bitmap _image0;
 
+        private bool _scanCancelledByUser = false;
+
         /// <summary>
         /// PDF files created during viewing that can be deleted when form closes.
         /// </summary>
@@ -115,7 +118,7 @@ namespace RegScan
                 useDuplexCheckBox.Enabled = false;
             }
 
-            useUICheckBox.Checked = _defaultSetting.ShowTwainUI;
+            useUICheckBox.Checked = false;
             showProgressIndicatorUICheckBox.Checked = _defaultSetting.ShowProgressIndicatorUI;
         }
 
@@ -130,46 +133,58 @@ namespace RegScan
         /// Close() methods will ensure that the object in question is stopped 
         /// Dispose() methods will release resources associated with the object and allow garbage
         /// collection.
-        /// </remarks>
+        /// </remarks>        
         public void CloseForm()
         {
-            // Clean up the temp folder for storing scanned images.
+            // Clean up the temporary folder.
             UtilityObj.DeleteFolder("Images");
 
             if (TwainEnvironment.IsDebuggingEnabled)
             {
                 TwainEnvironment.DisableDebugging();
             }
-            
-            // Close the device
-            if (_currentDevice != null)
+
+            try
             {
-                if (_currentDevice.State > DeviceState.Enabled)
+                // Close the scanner device first.
+                if (_currentDevice != null)
                 {
-                    _currentDevice.CancelTransfer();
-                }
+                    if (_currentDevice.State > DeviceState.Enabled)
+                    {
+                        _currentDevice.CancelTransfer();
+                    }
                 // Stop catching device events
-                UnsubscribeFromDeviceEvents(_currentDevice);
-                
-                if (_currentDevice.State != DeviceState.Closed)
-                    _currentDevice.Close();
+                    UnsubscribeFromDeviceEvents(_currentDevice);
+
+                    if (_currentDevice.State != DeviceState.Closed)
+                    {
+                        _currentDevice.Close();
+                    }
+                }
             }
+            catch (Exception ex)
+            {
+                UtilityObj.WriteLog(UtilityObj.error,
+                    "TWAIN: Error closing scanner device: " + ex);
+            }
+
+            // Close and dispose the TWAIN DeviceManager.
+            _defaultSetting.CloseDeviceManager();
 
             UpdateImageDisplay();
 
-            // Close the form and dispose of it to allow garbage collection
+            // Close the scanning form.           
             this.Close();
         }
+
 
         /// <summary>
         /// Process the scanned image as a bitmap.
         /// </summary>
-        /// <param name="image"> Bitmap image from scan process </param>
+        /// <param name="image"> Bitmap image from scan process </param>       
         private void ProcessScan(Bitmap image)
         {
-            // Set the first image to _image0 for barcode scanning and display purposes.
-            // NOTE - It may be possible to use image and _image0 interchangeably and
-            //     eliminate the need for _image0.
+            // Keep a separate copy for barcode scanning.
             if (_image0 == null)
             {
                 _image0 = new Bitmap(image);
@@ -177,17 +192,38 @@ namespace RegScan
 
             int fileCount = _scanSessionFileList.Count;
 
-            string fileNumber = fileCount > 0 ? 
-                fileCount.ToString() : "";
-            string fileName = "Images\\Bitmap_image" + fileNumber + ".bmp";
-            UtilityObj.SaveImageAsFile(fileName, image);
+            string fileNumber = fileCount > 0
+                ? fileCount.ToString()
+                : "";
 
-            // Save the created filename to a list of scanned files for this session.
-            _scanSessionFileList.Add(fileName);
-            
-            // Create a new ImageObj and add to the list of scanned images
-            _scannedImageList.Add(new ImageObj(image, PdfSharp.PageOrientation.Portrait,
-                ImageObj.GetPageSize(image.Width, image.Height)));
+            string fileName = "Images\\Bitmap_image" + fileNumber + ".bmp";
+
+            // Create a separate bitmap owned by _scannedImageList.
+            Bitmap storedImage = new Bitmap(image);
+
+            try
+            {
+                UtilityObj.SaveImageAsFile(fileName, image);
+
+                ImageObj imageObj = new ImageObj(
+                    storedImage,
+                    PdfSharp.PageOrientation.Portrait,
+                    ImageObj.GetPageSize(storedImage.Width, storedImage.Height));
+
+                _scannedImageList.Add(imageObj);
+                _scanSessionFileList.Add(fileName);
+
+                // Ownership has transferred to _scannedImageList.
+                storedImage = null;
+            }
+            finally
+            {
+                // Dispose only if ownership was not transferred.
+                if (storedImage != null)
+                {
+                    storedImage.Dispose();
+                }
+            }
         }
 
         /// <summary>
@@ -235,10 +271,25 @@ namespace RegScan
                 // There may be more than one document (known as versions)
                 try
                 {
+                    UtilityObj.WriteLog(UtilityObj.debug, "GetBarcode: " + barCode);
+
                     List<DocumentObj> resp = DocumentObj.Find(barCode);
-                    // if there is more than one document record select the first
-                    if (resp.Count >= 1)
+
+                    if (resp == null || resp.Count == 0)
+                    {
+                        string msg = "No document record was found for barcode: " + barCode;
+
+                        checkBarcode = GetUserInput(msg, "Document Not Found");
+
+                        // Ask for another barcode on the next iteration.
+                        if (checkBarcode)
+                            barCode = null;
+                    }
+                    else
+                    {
+                        // Use the first document record.
                         doc = resp[0];
+                    }
                 }
                 catch (ArgumentNullException ane)
                 {
@@ -369,6 +420,13 @@ namespace RegScan
                 }
             }
 
+            // Display the first scanned image even when no existing
+            // document record is found for its barcode.
+            if (_scannedImageList.Count > 0 && _currentImageIndex == -1)
+            {
+                _currentImageIndex = 0;
+            }
+
             // NOTE Create a new record for the scanned image logic could be added here
 
             if (_currentDocument != null)
@@ -433,8 +491,8 @@ namespace RegScan
         private void hideProgressBar()
         {
             // Show scanning options when processing scan is complete
-            useUICheckBox.Enabled = true;
-            useAdfCheckBox.Enabled = _defaultSetting.CanUseDocumentFeeder;
+            useUICheckBox.Enabled = false;
+            useAdfCheckBox.Enabled = true;
             useDuplexCheckBox.Enabled = _defaultSetting.CanUseDuplex;
             ckBoxLowResolution.Enabled = true;
             showProgressIndicatorUICheckBox.Enabled = true;
@@ -546,7 +604,7 @@ namespace RegScan
             // Check the total number of pages against the expected number
             if (_currentDocument != null)
             {
-                if (totalScanned > _currentDocument.PageCount)
+                if (totalScanned != _currentDocument.PageCount)
                 {
                     lblTotalImage.BackColor = Theme.DangerBackground;
                     lblTotalImage.ForeColor = Theme.TextInverse;
@@ -811,12 +869,17 @@ namespace RegScan
         {
             try
             {
+                if (device == null)
+                    throw new ArgumentNullException(nameof(device));
+
                 device.ImageAcquiringProgress += new 
                     EventHandler<ImageAcquiringProgressEventArgs>(device_ImageAcquiringProgress);
                 device.ImageAcquired += new 
                     EventHandler<ImageAcquiredEventArgs>(device_ImageAcquired);
                 device.ScanFailed += new EventHandler<ScanFailedEventArgs>(device_ScanFailed);
                 device.AsyncEvent += new EventHandler<DeviceAsyncEventArgs>(device_AsyncEvent);
+                device.ScanCanceled += new EventHandler(device_ScanCanceled);
+                device.ScanCompleted += new EventHandler(device_ScanCompleted);
                 device.ScanFinished += new EventHandler(device_ScanFinished);
             }
             catch (Exception e)
@@ -830,6 +893,23 @@ namespace RegScan
             }
         }
 
+        private void device_ScanCanceled(object sender, EventArgs e)
+        {
+            _scanCancelledByUser = true;
+        }
+
+        private void device_ScanCompleted(object sender, EventArgs e)
+        {
+            UtilityObj.WriteLog(UtilityObj.debug,
+                "***** TWAIN EVENT: ScanCompleted *****");
+        }
+
+        private void device_UserInterfaceClosed(object sender, EventArgs e)
+        {
+            UtilityObj.WriteLog(UtilityObj.debug,
+                "***** TWAIN EVENT: UserInterfaceClosed *****");
+        }
+
         /// <summary>
         /// Unsubscribe from the device events.
         /// </summary>
@@ -840,6 +920,7 @@ namespace RegScan
             device.ImageAcquired -= new EventHandler<ImageAcquiredEventArgs>(device_ImageAcquired);
             device.ScanFailed -= new EventHandler<ScanFailedEventArgs>(device_ScanFailed);
             device.AsyncEvent -= new EventHandler<DeviceAsyncEventArgs>(device_AsyncEvent);
+            device.ScanCanceled -= new EventHandler(device_ScanCanceled);
             device.ScanFinished -= new EventHandler(device_ScanFinished);
         }
 
@@ -859,15 +940,34 @@ namespace RegScan
         /// </summary>
         /// <param name="sender"> Vintasoft TWAIN Device </param>
         /// <param name="e"> Holds the image and it's properties </param>
-        private void device_ImageAcquired(object sender, ImageAcquiredEventArgs e)
+        
+        private void device_ImageAcquired(
+    object sender,
+    ImageAcquiredEventArgs e)
         {
-            // Transform the acquired image into a Bitmap variable.
-            Bitmap acquiredImage = new Bitmap(e.Image.GetAsBitmap());
-            
-            // Method call to process the bitmap
-            ProcessScan(acquiredImage);
-            
+            Bitmap acquiredImage = null;
+
+            try
+            {
+                acquiredImage = new Bitmap(e.Image.GetAsBitmap());
+                ProcessScan(acquiredImage);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(
+                    "Unable to process the scanned image.\n\n" + ex.Message,
+                    "Image processing error",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Error);
+            }
+            finally
+            {
+                if (acquiredImage != null)
+                    acquiredImage.Dispose();
+            }
         }
+
+
 
         /// <summary>
         /// Device is running in async mode.
@@ -940,18 +1040,40 @@ namespace RegScan
         /// Scan session and image acquisition and processing events have finished.
         /// </summary>
         /// <param name="sender"> Vintasoft TWAIN Device </param>
-        /// <param name="e"> Application Event Arguments - Empty </param>
+        /// <param name="e"> Application Event Arguments - Empty </param>        
         private void device_ScanFinished(object sender, EventArgs e)
         {
-            // close the device
-            _currentDevice.Close();
+            try
+            {
+                // Close the scanner before processing the completed scan.
+                if (_currentDevice != null)
+                {
+                    if (_currentDevice.State != DeviceState.Closed)
+                    {
+                        if (_currentDevice.State > DeviceState.Enabled)
+                        {
+                            _currentDevice.CancelTransfer();
+                        }
 
-            // process the scanned images.
-            ProcessCompleted();
-
-            // Clear program bar.
-            hideProgressBar();
+                        _currentDevice.Close();
+                    }
+                }
+                ProcessCompleted();
+            }
+            catch (Exception ex)
+            {      
+                MessageBox.Show(
+                    "Error finishing scan.\n\n" + ex.Message,
+                    "Scanner error",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Error);
+            }
+            finally
+            {
+                hideProgressBar();
+            }
         }
+
 
         /// <summary>
         /// Initialize the connection to the connected scanner. If a connection is already
@@ -959,20 +1081,32 @@ namespace RegScan
         /// </summary>
         private void setUpScanner()
         {
-            // Open device manager, if not open.
+            // Ensure the DeviceManager is open.
             if (ScannerConnectionObj.DeviceManager.State != DeviceManagerState.Opened)
                 ScannerConnectionObj.DeviceManager.Open();
 
+            // Get the selected scanner.
+            Device device = ScannerConnectionObj.CurrentScanner;
+
+            if (device == null)
+                throw new InvalidOperationException("No scanner selected.");
+
+            // Unsubscribe from the previous device if necessary.
             if (_currentDevice != null)
-                // unsubscribe from the device events
                 UnsubscribeFromDeviceEvents(_currentDevice);
 
-            // Get and set the current device
-            Device device = ScannerConnectionObj.CurrentScanner;
             _currentDevice = device;
 
             // subscribe to the device events
             SubscribeToDeviceEvents(_currentDevice);
+
+            // IMPORTANT:
+            // The scanner was already opened by CheckDeviceCapabilities().
+            // Close it before configuring the TWAIN user interface.
+            if (_currentDevice.State == DeviceState.Opened)
+            {
+                _currentDevice.Close();
+            }           
 
             // set the image acquisition parameters
             _currentDevice.ShowUI = useUICheckBox.Checked;
@@ -980,6 +1114,9 @@ namespace RegScan
             _currentDevice.ModalUI = false;
             _currentDevice.DisableAfterAcquire = false;
             _currentDevice.TransferMode = TransferMode.Memory;
+
+            // Reopen the scanner with the UI settings applied.
+            _currentDevice.Open();
 
             try
             {
@@ -1079,29 +1216,34 @@ namespace RegScan
                 try
                 {
                     setUpScanner();
-                    
-                    // start image acquisition process
-                    _currentDevice.Acquire();
+                    _scanCancelledByUser = false;                    _currentDevice.Acquire();
                 }
-                catch (TwainDeviceCapabilityException)
+                catch (TwainDeviceCapabilityException ex)
                 {
-                    MessageBox.Show("Scanning device is not compatible with the request.",
-                        "TWAIN device error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    MessageBox.Show(
+                        "Scanning device is not compatible with the request.",
+                        "TWAIN device error",
+                        MessageBoxButtons.OK,
+                        MessageBoxIcon.Error);
 
                     return;
                 }
                 catch (Vintasoft.Twain.TwainException ex)
                 {
-                    UtilityObj.WriteLog(UtilityObj.error, "Image acquisition error: " + ex);
-                    MessageBox.Show(ex.Message, "TWAIN device", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    MessageBox.Show(
+                        ex.Message,
+                        "TWAIN device",
+                        MessageBoxButtons.OK,
+                        MessageBoxIcon.Error);
+
                     return;
                 }
-                catch (Exception ex2)
+                catch (Exception ex)
                 {
-                    MessageBox.Show(ex2.Message);
+                    MessageBox.Show(ex.Message);
                     return;
                 }
-                
+
             }
             
         }
@@ -1161,11 +1303,11 @@ namespace RegScan
                     "in DRS\n";
             }
 
-            if (_currentDocument.PageCount != _scannedImageList.Count)
-            {
-                hitErr = true;
-                er += "\nNumber of pages scanned does not match the expected number of pages.\n";
-            }
+            //if (_currentDocument.PageCount != _scannedImageList.Count)
+            //{
+            //    hitErr = true;
+            //    er += "\nNumber of pages scanned does not match the expected number of pages.\n";
+            //}
 
             if (hitErr)
             {
@@ -1305,6 +1447,8 @@ namespace RegScan
 
             // Scan button is set as the focus.
             btnScanPage.Focus();
+            DebugScanButtonLayout();
+            useAdfCheckBox.Checked = true;
         }
 
         /// <summary>
@@ -1326,5 +1470,38 @@ namespace RegScan
 
         #endregion
 
+        private void maskedTextBoxSequenceNumber_MaskInputRejected(object sender, MaskInputRejectedEventArgs e)
+        {
+
+        }
+
+
+        public void DebugScanButtonLayout()
+        {
+            Debug.WriteLine("========== SCAN BUTTON LAYOUT ==========");
+
+            Control control = btnScanPage;
+
+            while (control != null)
+            {
+                Debug.WriteLine(
+                    $"Control: {control.Name}, " +
+                    $"Type: {control.GetType().Name}, " +
+                    $"Visible: {control.Visible}, " +
+                    $"Enabled: {control.Enabled}, " +
+                    $"Bounds: {control.Bounds}, " +
+                    $"Size: {control.Size}, " +
+                    $"Parent: {control.Parent?.Name}");
+
+                control = control.Parent;
+            }
+
+            Debug.WriteLine("========================================");
+        }
+
+        private void flowLayoutPanelSequence_Paint(object sender, PaintEventArgs e)
+        {
+
+        }
     }
 }
