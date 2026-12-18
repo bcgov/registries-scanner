@@ -235,6 +235,8 @@ namespace RegScan
                 // There may be more than one document (known as versions)
                 try
                 {
+                    UtilityObj.WriteLog(UtilityObj.debug, "GetBarcode: " + barCode);
+
                     List<DocumentObj> resp = DocumentObj.Find(barCode);
                     // if there is more than one document record select the first
                     if (resp.Count >= 1)
