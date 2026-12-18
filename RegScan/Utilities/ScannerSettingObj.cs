@@ -54,31 +54,73 @@ namespace RegScan
         /// <summary>
         /// If not already created, create and open a connection to a device manager.
         /// </summary>
+
         public static void OpenDeviceManager(Form currentForm)
         {
-            // ensure we have a device manager and it is running
-            if (_deviceManager == null)
+            try
             {
-                _deviceManager = new DeviceManager(currentForm, CountryCode.Canada, LanguageType.EnglishCanadian);
+                if (_deviceManager == null)
+                {
+                    _deviceManager = new DeviceManager(
+                        currentForm,
+                        CountryCode.Canada,
+                        LanguageType.EnglishCanadian);
+                }   
+                if (_deviceManager.State != DeviceManagerState.Opened)
+                {
+                    _deviceManager.Open();
+                }
             }
-            if (_deviceManager.State != DeviceManagerState.Opened)
+            catch (Exception ex)
             {
-                _deviceManager.Open();
+                throw;
             }
         }
+
 
         /// <summary>
         /// Used when a task with device manager is complete. Ensures connections are disposed of
         /// and memory can be reallocated.
         /// </summary>
+
         public void CloseDeviceManager()
         {
-            if (_deviceManager != null && _deviceManager.State == DeviceManagerState.Opened)
+            DeviceManager manager = _deviceManager;
+
+            if (manager == null)
+                return;
+
+            try
             {
-                _deviceManager.Close();
-                _deviceManager.Dispose();
+                if (manager.State == DeviceManagerState.Opened)
+                {
+                    manager.Close();
+                }
+            }
+            catch (Exception ex)
+            {
+                UtilityObj.WriteLog(UtilityObj.error,
+                    "TWAIN: DeviceManager.Close() failed: " + ex);
+            }
+            finally
+            {
+                try
+                {
+                    manager.Dispose();
+                }
+                catch (Exception ex)
+                {
+                    UtilityObj.WriteLog(UtilityObj.error,
+                        "TWAIN: DeviceManager.Dispose() failed: " + ex);
+                }
+                finally
+                {
+                    if (Object.ReferenceEquals(_deviceManager, manager))
+                        _deviceManager = null;
+                }
             }
         }
+
 
         /// <summary>
         /// Get the default device for the current _deviceManager and open a connection.
@@ -87,21 +129,26 @@ namespace RegScan
         {
             try
             {
-                if (_deviceManager == null || _deviceManager.Devices.Count == 0)
-                    throw new InvalidOperationException("No scanning devices are available.");
+                if (_deviceManager == null)
+                    throw new InvalidOperationException(
+                        "DeviceManager is null.");
 
-                // get the default device and open it
+                if (_deviceManager.Devices.Count == 0)
+                    throw new InvalidOperationException(
+                        "No scanning devices are available.");
+
                 _currentScanner = _deviceManager.DefaultDevice
-                    ?? throw new InvalidOperationException("No default scanner configured.");
+                    ?? throw new InvalidOperationException(
+                        "No default scanner configured.");
+         
                 _currentScanner.Open();
             }
             catch (Exception e)
             {
-                // this should maybe catch the weird error and give us more information
-                UtilityObj.WriteLog(UtilityObj.error, e.ToString());
+                throw;
             }
-            
         }
+
 
         /// <summary>
         /// Given a list of device capabilities return true if the Auto Feeder is included
@@ -133,19 +180,33 @@ namespace RegScan
         /// <summary>
         /// Get and Set CanUse properties based on the default devices list of capabilities.
         /// </summary>
+
         public void CheckDeviceCapabilities(Form form)
         {
-            // Ensure the device manager is open
-            OpenDeviceManager(form);
-            // get the default device and open it
-            OpenScanner();
+            try
+            {
+                OpenDeviceManager(form);
 
-            // get list of capabilities for the device
-            DeviceCapabilityCollection deviceCapabilities = _currentScanner.Capabilities;
+                OpenScanner();
 
-            // Set the device capabilities based on the collection from the device 
-            _canUseDocumentFeeder = CheckADF(deviceCapabilities);
-            _canUseDuplex = CheckDuplex(deviceCapabilities);
+                if (_currentScanner == null)
+                    throw new InvalidOperationException(
+                        "Current scanner is null after OpenScanner.");
+
+                DeviceCapabilityCollection deviceCapabilities =
+                    _currentScanner.Capabilities;
+
+                _canUseDocumentFeeder =
+                    CheckADF(deviceCapabilities);
+
+                _canUseDuplex =
+                    CheckDuplex(deviceCapabilities);
+            }
+            catch (Exception e)
+            {
+                 throw;
+            }
         }
+
     }
 }

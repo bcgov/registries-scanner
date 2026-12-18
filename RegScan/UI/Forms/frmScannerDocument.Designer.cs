@@ -1,4 +1,6 @@
-﻿namespace RegScan
+﻿using System.Drawing;
+
+namespace RegScan
 {
     partial class frmScannerDocument
     {
@@ -77,7 +79,6 @@
             this.panelBarcode = new System.Windows.Forms.FlowLayoutPanel();
             this.lblBarcode = new System.Windows.Forms.Label();
             this.txtBarCode = new System.Windows.Forms.TextBox();
-            this.imageBox = new RegScan.ImageBox();
             this.panelRejectSaveScan = new System.Windows.Forms.TableLayoutPanel();
             this.btnCancelScan = new System.Windows.Forms.Button();
             this.btnSave = new System.Windows.Forms.Button();
@@ -93,6 +94,7 @@
             this.btnNextImage = new System.Windows.Forms.Button();
             this.lblCurImage = new System.Windows.Forms.Label();
             this.tableLayoutForm = new System.Windows.Forms.TableLayoutPanel();
+            this.imageBox = new RegScan.ImageBox();
             ((System.ComponentModel.ISupportInitialize)(this.splitContainer1)).BeginInit();
             this.splitContainer1.Panel1.SuspendLayout();
             this.splitContainer1.Panel2.SuspendLayout();
@@ -257,6 +259,7 @@
             this.flowLayoutPanelSequence.Padding = new System.Windows.Forms.Padding(2);
             this.flowLayoutPanelSequence.Size = new System.Drawing.Size(115, 63);
             this.flowLayoutPanelSequence.TabIndex = 101;
+            this.flowLayoutPanelSequence.Paint += new System.Windows.Forms.PaintEventHandler(this.flowLayoutPanelSequence_Paint);
             // 
             // lblSequence
             // 
@@ -285,6 +288,7 @@
             this.maskedTextBoxSequenceNumber.Size = new System.Drawing.Size(105, 29);
             this.maskedTextBoxSequenceNumber.TabIndex = 98;
             this.maskedTextBoxSequenceNumber.TextAlign = System.Windows.Forms.HorizontalAlignment.Center;
+            this.maskedTextBoxSequenceNumber.MaskInputRejected += new System.Windows.Forms.MaskInputRejectedEventHandler(this.maskedTextBoxSequenceNumber_MaskInputRejected);
             // 
             // groupBoxNotes
             // 
@@ -484,8 +488,6 @@
             // useUICheckBox
             // 
             this.useUICheckBox.AutoSize = true;
-            this.useUICheckBox.Checked = true;
-            this.useUICheckBox.CheckState = System.Windows.Forms.CheckState.Checked;
             this.useUICheckBox.Font = new System.Drawing.Font("BC Sans", 9F, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
             this.useUICheckBox.Location = new System.Drawing.Point(3, 3);
             this.useUICheckBox.Name = "useUICheckBox";
@@ -523,6 +525,8 @@
             // useAdfCheckBox
             // 
             this.useAdfCheckBox.AutoSize = true;
+            this.useAdfCheckBox.Checked = true;
+            this.useAdfCheckBox.CheckState = System.Windows.Forms.CheckState.Checked;
             this.useAdfCheckBox.Font = new System.Drawing.Font("BC Sans", 9F, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
             this.useAdfCheckBox.Location = new System.Drawing.Point(124, 3);
             this.useAdfCheckBox.MinimumSize = new System.Drawing.Size(127, 38);
@@ -669,14 +673,16 @@
             // 
             // txtPagesInDocument
             // 
-            this.txtPagesInDocument.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(237)))), ((int)(((byte)(235)))), ((int)(((byte)(233)))));
+            this.txtPagesInDocument.ReadOnly = false;
+            this.txtPagesInDocument.Enabled = true;
+            this.txtPagesInDocument.TabStop = true;
+            this.txtPagesInDocument.BackColor = Color.White;
             this.txtPagesInDocument.BorderStyle = System.Windows.Forms.BorderStyle.FixedSingle;
             this.txtPagesInDocument.Font = new System.Drawing.Font("BC Sans", 12F, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
             this.txtPagesInDocument.Location = new System.Drawing.Point(5, 25);
             this.txtPagesInDocument.MaximumSize = new System.Drawing.Size(310, 29);
             this.txtPagesInDocument.MinimumSize = new System.Drawing.Size(141, 29);
             this.txtPagesInDocument.Name = "txtPagesInDocument";
-            this.txtPagesInDocument.ReadOnly = true;
             this.txtPagesInDocument.Size = new System.Drawing.Size(151, 29);
             this.txtPagesInDocument.TabIndex = 74;
             this.txtPagesInDocument.TextAlign = System.Windows.Forms.HorizontalAlignment.Center;
@@ -752,16 +758,6 @@
             this.txtBarCode.Size = new System.Drawing.Size(151, 29);
             this.txtBarCode.TabIndex = 67;
             this.txtBarCode.TextAlign = System.Windows.Forms.HorizontalAlignment.Center;
-            // 
-            // imageBox
-            // 
-            this.imageBox.AutoScroll = true;
-            this.imageBox.AutoSize = false;
-            this.imageBox.Dock = System.Windows.Forms.DockStyle.Fill;
-            this.imageBox.Location = new System.Drawing.Point(0, 0);
-            this.imageBox.Name = "imageBox";
-            this.imageBox.Size = new System.Drawing.Size(744, 821);
-            this.imageBox.TabIndex = 0;
             // 
             // panelRejectSaveScan
             // 
@@ -1001,6 +997,16 @@
             this.tableLayoutForm.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 45F));
             this.tableLayoutForm.Size = new System.Drawing.Size(1190, 866);
             this.tableLayoutForm.TabIndex = 94;
+            // 
+            // imageBox
+            // 
+            this.imageBox.AutoScroll = true;
+            this.imageBox.AutoSize = false;
+            this.imageBox.Dock = System.Windows.Forms.DockStyle.Fill;
+            this.imageBox.Location = new System.Drawing.Point(0, 0);
+            this.imageBox.Name = "imageBox";
+            this.imageBox.Size = new System.Drawing.Size(744, 821);
+            this.imageBox.TabIndex = 0;
             // 
             // frmScannerDocument
             // 

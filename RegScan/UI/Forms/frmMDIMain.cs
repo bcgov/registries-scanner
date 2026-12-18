@@ -126,6 +126,7 @@ namespace RegScan
             // Catch and handle child form closing
             _scannerForm.FormClosing += new FormClosingEventHandler(ChildFormClosing);
             _scannerForm.Show();
+            _scannerForm.DebugScanButtonLayout();
         }
 
         /// <summary>

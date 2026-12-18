@@ -2,6 +2,7 @@
 using PdfSharp.Pdf;
 using System;
 using System.Collections.Generic;
+using System.Windows.Forms;
 
 namespace RegScan
 {
@@ -134,6 +135,17 @@ namespace RegScan
         /// <param name="fileName">Name to use for the document in DRS API</param>
         private void UploadImage(string fileName)
         {
+            if (_pdfDocument == null)
+            {
+                MessageBox.Show(
+                    "Cannot upload the document because the PDF has not been created.",
+                    "Upload Error",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Error);
+
+                return;
+            }
+
             int pdfPageCount = _pdfDocument.PageCount;
             byte[] pdfBytes = PDFObj.ConvertPdfToByteArray(_pdfDocument);
 
@@ -257,13 +269,8 @@ namespace RegScan
                     UtilityObj.WriteLog(UtilityObj.error, "Unexpected return result from API.");
                     return null;
                 }
-                // Checking if we get more than one result.
-                else if (resultList["resultCount"].ToString() != "1")
-                {
-                    UtilityObj.WriteLog(UtilityObj.warn, "Got more than one result from DRS API.");
-                }
 
-                
+
                 // The barcode should be unique and only one item (Document Record) in the results
                 // This loop will catch any unexpected results and save them to the documentList
                 foreach (JObject record in resultList["results"])
